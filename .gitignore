@@ -1,0 +1,49 @@
+# Data files
+*.parquet
+*.pmtiles
+*.geojsonl
+*.geojson
+*.shp
+*.shx
+*.dbf
+*.prj
+*.xml
+*.cpg
+*.sbn
+*.sbx
+
+# Directories
+raw/
+volume-*/
+usgs-ungulates/
+.ipynb_checkpoints/
+
+# Backup files
+*_old.*
+*.bak
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+
+# R
+.Rhistory
+.RData
+.Rproj.user
+
+# System files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Large outputs
+*.zip
+*.tar.gz
+*.tgz

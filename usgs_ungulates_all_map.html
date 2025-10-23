@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>USGS Ungulate Migrations - Enhanced</title>
+    <script src="https://unpkg.com/maplibre-gl@4.1.2/dist/maplibre-gl.js"></script>
+    <link href="https://unpkg.com/maplibre-gl@4.1.2/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/pmtiles@3.0.7/dist/pmtiles.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+        }
+        #map {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 100%;
+        }
+        .control-panel {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+            max-width: 300px;
+            max-height: 90vh;
+            overflow-y: auto;
+            z-index: 1;
+        }
+        .control-section {
+            margin-bottom: 15px;
+        }
+        .control-section:last-child {
+            margin-bottom: 0;
+        }
+        .control-section h3 {
+            margin: 0 0 8px 0;
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+            border-bottom: 2px solid #e0e0e0;
+            padding-bottom: 5px;
+        }
+        .toggle-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .toggle-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .toggle-item input[type="checkbox"], .toggle-item input[type="radio"] {
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
+        .toggle-item label {
+            cursor: pointer;
+            font-size: 13px;
+            color: #555;
+            user-select: none;
+            flex: 1;
+        }
+        .color-indicator {
+            width: 20px;
+            height: 12px;
+            border-radius: 2px;
+            border: 1px solid rgba(0,0,0,0.2);
+        }
+        .toggle-all {
+            margin-bottom: 8px;
+            padding: 5px 10px;
+            background: #f0f0f0;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            text-align: center;
+            transition: background 0.2s;
+        }
+        .toggle-all:hover {
+            background: #e0e0e0;
+        }
+        .range-slider {
+            width: 100%;
+            margin: 8px 0;
+        }
+        .range-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: #666;
+            margin-top: 4px;
+        }
+        #status {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(255,255,255,0.95);
+            padding: 10px 15px;
+            border-radius: 4px;
+            font-size: 12px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            z-index: 1;
+            max-width: 300px;
+        }
+        .info-title {
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        .legend {
+            margin-top: 10px;
+            padding: 8px;
+            background: #f9f9f9;
+            border-radius: 4px;
+        }
+        .legend-title {
+            font-size: 12px;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 4px;
+            font-size: 11px;
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <div id="status">
+        <div class="info-title">USGS Ungulate Migrations</div>
+        <div>Loading data...</div>
+    </div>
+    <div class="control-panel">
+        <div class="control-section">
+            <h3>Display Layers</h3>
+            <div class="toggle-group">
+                <div class="toggle-item">
+                    <input type="checkbox" id="layer-ranges" checked onchange="updateLayers()">
+                    <label for="layer-ranges">Ranges (Fill)</label>
+                </div>
+                <div class="toggle-item">
+                    <input type="checkbox" id="layer-ranges-outline" onchange="updateLayers()">
+                    <label for="layer-ranges-outline">Ranges (Outline)</label>
+                </div>
+                <div class="toggle-item">
+                    <input type="checkbox" id="layer-routes" checked onchange="updateLayers()">
+                    <label for="layer-routes">Routes (Lines)</label>
+                </div>
+            </div>
+        </div>
+        
+        <div class="control-section">
+            <h3>Color By</h3>
+            <div class="toggle-group">
+                <div class="toggle-item">
+                    <input type="radio" name="color-by" id="color-species" checked onchange="updateColorScheme()">
+                    <label for="color-species">Species</label>
+                </div>
+                <div class="toggle-item">
+                    <input type="radio" name="color-by" id="color-season" onchange="updateColorScheme()">
+                    <label for="color-season">Season</label>
+                </div>
+            </div>
+            <div id="legend-container"></div>
+        </div>
+        
+        <div class="control-section">
+            <h3>Year Range</h3>
+            <div>
+                <input type="range" id="year-min" class="range-slider" min="1999" max="2021" value="1999" oninput="updateYearLabels()" onchange="updateFilters()">
+                <div class="range-labels">
+                    <span>Min: <span id="year-min-label">1999</span></span>
+                </div>
+                <input type="range" id="year-max" class="range-slider" min="1999" max="2021" value="2021" oninput="updateYearLabels()" onchange="updateFilters()">
+                <div class="range-labels">
+                    <span>Max: <span id="year-max-label">2021</span></span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="control-section">
+            <h3>Species</h3>
+            <div class="toggle-all" onclick="toggleAllSpecies()">Toggle All</div>
+            <div class="toggle-group">
+                <div class="toggle-item">
+                    <input type="checkbox" id="species-muledeer" checked onchange="updateFilters()">
+                    <label for="species-muledeer">Mule Deer</label>
+                </div>
+                <div class="toggle-item">
+                    <input type="checkbox" id="species-elk" checked onchange="updateFilters()">
+                    <label for="species-elk">Elk</label>
+                </div>
+                <div class="toggle-item">
+                    <input type="checkbox" id="species-pronghorn" checked onchange="updateFilters()">
+                    <label for="species-pronghorn">Pronghorn</label>
+                </div>
+                <div class="toggle-item">
+                    <input type="checkbox" id="species-moose" checked onchange="updateFilters()">
+                    <label for="species-moose">Moose</label>
+                </div>
+                <div class="toggle-item">
+                    <input type="checkbox" id="species-deer" checked onchange="updateFilters()">
+                    <label for="species-deer">Deer (other)</label>
+                </div>
+            </div>
+        </div>
+        
+        <div class="control-section">
+            <h3>Season</h3>
+            <div class="toggle-all" onclick="toggleAllSeasons()">Toggle All</div>
+            <div class="toggle-group">
+                <div class="toggle-item">
+                    <input type="checkbox" id="season-spring" checked onchange="updateFilters()">
+                    <label for="season-spring">Spring</label>
+                </div>
+                <div class="toggle-item">
+                    <input type="checkbox" id="season-fall" checked onchange="updateFilters()">
+                    <label for="season-fall">Fall</label>
+                </div>
+                <div class="toggle-item">
+                    <input type="checkbox" id="season-winter" checked onchange="updateFilters()">
+                    <label for="season-winter">Winter</label>
+                </div>
+                <div class="toggle-item">
+                    <input type="checkbox" id="season-unknown" checked onchange="updateFilters()">
+                    <label for="season-unknown">Unknown/Year-round</label>
+                </div>
+            </div>
+        </div>
+        
+        <div class="control-section">
+            <h3>Object Type</h3>
+            <div class="toggle-all" onclick="toggleAllTypes()">Toggle All</div>
+            <div class="toggle-group">
+                <div class="toggle-item">
+                    <input type="checkbox" id="type-routes" checked onchange="updateFilters()">
+                    <label for="type-routes">Routes</label>
+                </div>
+                <div class="toggle-item">
+                    <input type="checkbox" id="type-corridors" checked onchange="updateFilters()">
+                    <label for="type-corridors">Corridors</label>
+                </div>
+                <div class="toggle-item">
+                    <input type="checkbox" id="type-winterrange" checked onchange="updateFilters()">
+                    <label for="type-winterrange">Winter Range</label>
+                </div>
+                <div class="toggle-item">
+                    <input type="checkbox" id="type-annualrange" checked onchange="updateFilters()">
+                    <label for="type-annualrange">Annual Range</label>
+                </div>
+                <div class="toggle-item">
+                    <input type="checkbox" id="type-stopovers" checked onchange="updateFilters()">
+                    <label for="type-stopovers">Stopovers</label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize PMTiles protocol
+        let protocol = new pmtiles.Protocol();
+        maplibregl.addProtocol('pmtiles', protocol.tile);
+
+        // Color schemes
+        const speciesColors = [
+            'match',
+            ['coalesce', ['get', 'species'], ''],
+            'MuleDeer', '#56B4E9',
+            'MD', '#56B4E9',
+            'Elk', '#E69F00',
+            'ELK', '#E69F00',
+            'Pronghorn', '#009E73',
+            'PR', '#009E73',
+            'Moose', '#CC79A7',
+            'Deer', '#0072B2',
+            'WhitetailedDeer', '#D55E00',
+            '#999999'
+        ];
+
+        const seasonColors = [
+            'match',
+            ['coalesce', ['get', 'season'], 'unknown'],
+            'sp', '#2ECC71',
+            'Spring', '#2ECC71',
+            'SpringMigration', '#27AE60',
+            'fa', '#E67E22',
+            'Fall', '#E67E22',
+            'FallMigration', '#D35400',
+            'Earlywinter', '#3498DB',
+            'Latewinter', '#2980B9',
+            '#95A5A6'
+        ];
+
+        // Initialize map
+        const map = new maplibregl.Map({
+            container: 'map',
+            style: {
+                version: 8,
+                sources: {
+                    'natgeo': {
+                        type: 'raster',
+                        tiles: [
+                            'https://server.arcgisonline.com/ArcGIS/rest/services/NatGeo_World_Map/MapServer/tile/{z}/{y}/{x}'
+                        ],
+                        tileSize: 256,
+                        attribution: 'Esri, National Geographic'
+                    },
+                    'hillshade': {
+                        type: 'raster-dem',
+                        tiles: [
+                            'https://api.maptiler.com/tiles/terrain-rgb-v2/{z}/{x}/{y}.webp?key=0Vzl9yHwu0Xyx4TwT2Iw'
+                        ],
+                        tileSize: 256,
+                        attribution: 'MapTiler'
+                    }
+                },
+                layers: [
+                    {
+                        id: 'natgeo-layer',
+                        type: 'raster',
+                        source: 'natgeo'
+                    },
+                    {
+                        id: 'hillshade-layer',
+                        type: 'hillshade',
+                        source: 'hillshade',
+                        paint: {
+                            'hillshade-exaggeration': 0.3
+                        }
+                    }
+                ],
+                terrain: {
+                    source: 'hillshade',
+                    exaggeration: 1.0
+                }
+            },
+            center: [-110, 42],
+            zoom: 5
+        });
+
+        map.on('load', () => {
+            document.getElementById('status').innerHTML = '<div class="info-title">USGS Ungulate Migrations</div><div>Loading PMTiles...</div>';
+            
+            map.addSource('ungulates', {
+                type: 'vector',
+                url: 'pmtiles://./usgs_ungulates_all.pmtiles'
+            });
+
+            map.addLayer({
+                id: 'ranges-fill',
+                type: 'fill',
+                source: 'ungulates',
+                'source-layer': 'ungulates',
+                filter: ['==', ['geometry-type'], 'Polygon'],
+                paint: {
+                    'fill-color': speciesColors,
+                    'fill-opacity': 0.4
+                }
+            });
+
+            map.addLayer({
+                id: 'ranges-outline',
+                type: 'line',
+                source: 'ungulates',
+                'source-layer': 'ungulates',
+                filter: ['==', ['geometry-type'], 'Polygon'],
+                layout: { 'visibility': 'none' },
+                paint: {
+                    'line-color': speciesColors,
+                    'line-width': 1,
+                    'line-opacity': 0.8
+                }
+            });
+
+            map.addLayer({
+                id: 'routes-line',
+                type: 'line',
+                source: 'ungulates',
+                'source-layer': 'ungulates',
+                filter: ['==', ['geometry-type'], 'LineString'],
+                paint: {
+                    'line-color': speciesColors,
+                    'line-width': 1.5,
+                    'line-opacity': 0.6
+                }
+            });
+
+            map.on('sourcedata', (e) => {
+                if (e.sourceId === 'ungulates' && e.isSourceLoaded) {
+                    document.getElementById('status').innerHTML = 
+                        '<div class="info-title">USGS Ungulate Migrations</div><div>16,845 features | 1999-2021</div>';
+                }
+            });
+
+            const createPopup = (e) => {
+                const props = e.features[0].properties;
+                new maplibregl.Popup()
+                    .setLngLat(e.lngLat)
+                    .setHTML(`
+                        <strong>Species:</strong> ${props.species || 'Unknown'}<br>
+                        <strong>Type:</strong> ${props.object_type || 'N/A'}<br>
+                        <strong>State:</strong> ${props.state || 'N/A'}<br>
+                        <strong>Herd:</strong> ${props.herd || 'N/A'}<br>
+                        <strong>Season:</strong> ${props.season || 'N/A'}<br>
+                        <strong>Year:</strong> ${props.year || 'N/A'}<br>
+                        <strong>Volume:</strong> ${props.volume || 'N/A'}
+                    `)
+                    .addTo(map);
+            };
+
+            map.on('click', 'ranges-fill', createPopup);
+            map.on('click', 'routes-line', createPopup);
+
+            ['ranges-fill', 'routes-line'].forEach(layer => {
+                map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
+                map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
+            });
+
+            updateLegend();
+        });
+
+        function updateYearLabels() {
+            document.getElementById('year-min-label').textContent = document.getElementById('year-min').value;
+            document.getElementById('year-max-label').textContent = document.getElementById('year-max').value;
+        }
+
+        function updateLayers() {
+            map.setLayoutProperty('ranges-fill', 'visibility', document.getElementById('layer-ranges').checked ? 'visible' : 'none');
+            map.setLayoutProperty('ranges-outline', 'visibility', document.getElementById('layer-ranges-outline').checked ? 'visible' : 'none');
+            map.setLayoutProperty('routes-line', 'visibility', document.getElementById('layer-routes').checked ? 'visible' : 'none');
+        }
+
+        function updateColorScheme() {
+            const colors = document.getElementById('color-species').checked ? speciesColors : seasonColors;
+            map.setPaintProperty('ranges-fill', 'fill-color', colors);
+            map.setPaintProperty('ranges-outline', 'line-color', colors);
+            map.setPaintProperty('routes-line', 'line-color', colors);
+            updateLegend();
+        }
+
+        function updateLegend() {
+            const container = document.getElementById('legend-container');
+            container.innerHTML = document.getElementById('color-species').checked ? `
+                <div class="legend">
+                    <div class="legend-title">Species Colors</div>
+                    <div class="legend-item"><div class="color-indicator" style="background: #56B4E9;"></div>Mule Deer</div>
+                    <div class="legend-item"><div class="color-indicator" style="background: #E69F00;"></div>Elk</div>
+                    <div class="legend-item"><div class="color-indicator" style="background: #009E73;"></div>Pronghorn</div>
+                    <div class="legend-item"><div class="color-indicator" style="background: #CC79A7;"></div>Moose</div>
+                </div>
+            ` : `
+                <div class="legend">
+                    <div class="legend-title">Season Colors</div>
+                    <div class="legend-item"><div class="color-indicator" style="background: #2ECC71;"></div>Spring</div>
+                    <div class="legend-item"><div class="color-indicator" style="background: #E67E22;"></div>Fall</div>
+                    <div class="legend-item"><div class="color-indicator" style="background: #3498DB;"></div>Winter</div>
+                    <div class="legend-item"><div class="color-indicator" style="background: #95A5A6;"></div>Unknown</div>
+                </div>
+            `;
+        }
+
+        function updateFilters() {
+            const yearMin = parseInt(document.getElementById('year-min').value);
+            const yearMax = parseInt(document.getElementById('year-max').value);
+
+            const speciesMap = {
+                'muledeer': ['MuleDeer', 'MD'],
+                'elk': ['Elk', 'ELK'],
+                'pronghorn': ['Pronghorn', 'PR'],
+                'moose': ['Moose'],
+                'deer': ['Deer', 'WhitetailedDeer']
+            };
+            
+            const seasonMap = {
+                'spring': ['sp', 'Spring', 'SpringMigration'],
+                'fall': ['fa', 'Fall', 'FallMigration'],
+                'winter': ['Earlywinter', 'Latewinter']
+            };
+            
+            const typeMap = {
+                'routes': 'Routes',
+                'corridors': 'Corridors',
+                'winterrange': 'WinterRange',
+                'annualrange': 'AnnualRange',
+                'stopovers': ['Stopovers', 'Stopover']
+            };
+
+            let speciesFilter = [];
+            let seasonFilter = [];
+            let typeFilter = [];
+
+            Object.keys(speciesMap).forEach(key => {
+                if (document.getElementById(`species-${key}`).checked) {
+                    speciesFilter = speciesFilter.concat(speciesMap[key]);
+                }
+            });
+
+            Object.keys(seasonMap).forEach(key => {
+                if (document.getElementById(`season-${key}`).checked) {
+                    seasonFilter = seasonFilter.concat(seasonMap[key]);
+                }
+            });
+            
+            if (document.getElementById('season-unknown').checked) {
+                seasonFilter.push('', 'unknown');
+            }
+
+            Object.keys(typeMap).forEach(key => {
+                if (document.getElementById(`type-${key}`).checked) {
+                    const val = typeMap[key];
+                    typeFilter = typeFilter.concat(Array.isArray(val) ? val : [val]);
+                }
+            });
+
+            let filter = ['all'];
+            
+            if (speciesFilter.length > 0) {
+                filter.push(['in', ['coalesce', ['get', 'species'], ''], ['literal', speciesFilter]]);
+            }
+            
+            if (seasonFilter.length > 0 && seasonFilter.length < 11) {
+                filter.push(['in', ['coalesce', ['get', 'season'], 'unknown'], ['literal', seasonFilter]]);
+            }
+            
+            if (typeFilter.length > 0) {
+                filter.push(['in', ['get', 'object_type'], ['literal', typeFilter]]);
+            }
+
+            filter.push(['any',
+                ['==', ['get', 'year'], null],
+                ['all',
+                    ['>=', ['coalesce', ['get', 'year'], yearMin], yearMin],
+                    ['<=', ['coalesce', ['get', 'year'], yearMax], yearMax]
+                ]
+            ]);
+
+            const polygonFilter = filter.length > 1 ? ['all', ['==', ['geometry-type'], 'Polygon'], ...filter.slice(1)] : ['==', ['geometry-type'], 'Polygon'];
+            const lineFilter = filter.length > 1 ? ['all', ['==', ['geometry-type'], 'LineString'], ...filter.slice(1)] : ['==', ['geometry-type'], 'LineString'];
+
+            map.setFilter('ranges-fill', polygonFilter);
+            map.setFilter('ranges-outline', polygonFilter);
+            map.setFilter('routes-line', lineFilter);
+        }
+
+        function toggleAllSpecies() {
+            const checkboxes = ['species-muledeer', 'species-elk', 'species-pronghorn', 'species-moose', 'species-deer'];
+            const anyChecked = checkboxes.some(id => document.getElementById(id).checked);
+            checkboxes.forEach(id => document.getElementById(id).checked = !anyChecked);
+            updateFilters();
+        }
+
+        function toggleAllSeasons() {
+            const checkboxes = ['season-spring', 'season-fall', 'season-winter', 'season-unknown'];
+            const anyChecked = checkboxes.some(id => document.getElementById(id).checked);
+            checkboxes.forEach(id => document.getElementById(id).checked = !anyChecked);
+            updateFilters();
+        }
+
+        function toggleAllTypes() {
+            const checkboxes = ['type-routes', 'type-corridors', 'type-winterrange', 'type-annualrange', 'type-stopovers'];
+            const anyChecked = checkboxes.some(id => document.getElementById(id).checked);
+            checkboxes.forEach(id => document.getElementById(id).checked = !anyChecked);
+            updateFilters();
+        }
+
+        map.addControl(new maplibregl.NavigationControl(), 'top-left');
+        map.addControl(new maplibregl.FullscreenControl(), 'top-left');
+    </script>
+</body>
+</html>
