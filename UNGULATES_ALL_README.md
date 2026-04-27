@@ -21,12 +21,13 @@ This dataset combines all ungulate migration data from 5 volumes of USGS data in
 - **White-tailed Deer**: 4 features
 
 ### By Object Type
-- **Routes**: 13,036 features (migration routes/paths)
-- **WinterRange**: 1,142 features (winter habitat ranges)
-- **Corridors**: 1,111 features (migration corridors)
+- **Routes**: 12,048 features (migration routes/paths)
+- **WinterRange**: 1,123 features (winter habitat ranges)
+- **Corridors**: 718 features (migration corridors)
 - **AnnualRange**: 85 features (year-round habitat)
-- **Stopovers**: 77 features (stopover sites)
-- **MigrationRoutes**: 11 features
+- **Stopovers**: 71 features (stopover sites; includes 'Stopover' and 'StopOver' spelling variants)
+- **Migration Routes**: 11 features (polygon migration routes; stored as 'Migration Routes' with a space)
+- **Unknown/unassigned**: 2,789 features (object type not populated)
 
 ### By State
 - Wyoming (WY): 7,347 features
