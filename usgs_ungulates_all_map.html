@@ -354,7 +354,7 @@
             
             map.addSource('ungulates', {
                 type: 'vector',
-                url: 'pmtiles://./usgs_ungulates_all.pmtiles'
+                url: 'pmtiles://https://minio.carlboettiger.info/public-movement/usgs_ungulates_all.pmtiles'
             });
 
             map.addLayer({
@@ -489,11 +489,11 @@
             };
             
             const typeMap = {
-                'routes': 'Routes',
+                'routes': ['Routes', 'Migration Routes'],
                 'corridors': 'Corridors',
                 'winterrange': 'WinterRange',
                 'annualrange': 'AnnualRange',
-                'stopovers': ['Stopovers', 'Stopover']
+                'stopovers': ['Stopovers', 'Stopover', 'StopOver']
             };
 
             let speciesFilter = [];
